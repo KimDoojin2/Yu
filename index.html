@@ -1,4 +1,4 @@
-<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>영원의 제국 V14.0 · 기사단의 시대</title><style>.yard95{background:linear-gradient(125deg,#203c4b,#122237);padding:12px;border:1px solid #668693;margin:8px 0;line-height:1.6;font-size:13px}.yard95 strong{display:block;color:#ffda95}.yard95 select{width:100%;margin:8px 0}.yard95 b{color:#99e3cf}
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>영원의 제국 V15.0 · 기사단의 시대</title><style>.yard95{background:linear-gradient(125deg,#203c4b,#122237);padding:12px;border:1px solid #668693;margin:8px 0;line-height:1.6;font-size:13px}.yard95 strong{display:block;color:#ffda95}.yard95 select{width:100%;margin:8px 0}.yard95 b{color:#99e3cf}
 
 .groupTools{display:grid;grid-template-columns:2fr 3fr;gap:5px;margin-bottom:6px}
 #panel .groupTools button:first-child,#panel .groupTools button[aria-pressed=true]{background:linear-gradient(#853c4d,#531f2f);color:#ffe2a1;border-color:#c59b61}
@@ -267,7 +267,7 @@ header.hud h2{display:block;margin:0;color:#f5d49c;font-size:16px;line-height:1.
     </details>
     <div id="mapOrder" class="map-order" hidden><span id="mapOrderText"></span>
       <button type="button" id="confirm7" hidden>확정 ↵</button><button type="button" id="cancelMapOrder">취소 Esc</button></div>
-    <p class="map-help">드래그 이동 · 휠 확대 · 도시 더블클릭</p>
+    <p class="map-help">드래그 이동 · 휠/두 손가락 확대 · 도시 더블탭</p>
   </main>
   <aside class="command-panel" aria-label="영지와 명령">
     <nav id="commandGroups" aria-label="명령 분류"></nav>
@@ -1866,7 +1866,8 @@ body header.hud #cheatButton{margin-left:auto;float:none;padding:7px 12px;backgr
 .bar7{display:grid;grid-template-columns:40px 1fr 36px;gap:8px;align-items:center;font-size:13px}
 .bar7 i{background:#263046;height:6px}.bar7 em{display:block;height:100%}.bar7 strong{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:500px){.realm7 #ledger7{padding:9px}#ledger7 td,#ledger7 th{padding:3px;font-size:11px}#ledger7 td button{padding:4px;font-size:11px}#ledger7 th{top:-9px}}
-</style><dialog id="tree7d"><div id="tree7body"></div></dialog>
+@media(max-width:680px){#map,#map[data-fit]{height:100%!important}}
+#map,#map canvas{touch-action:none;-webkit-touch-callout:none}</style><dialog id="tree7d"><div id="tree7body"></div></dialog>
 <dialog id="keys7"><button class="close7" onclick="$('keys7').close()">닫기</button><h2>지휘 단축키</h2>
 <p>1 영지　2 육군　3 외교　4 연구　5 전황</p><p>H 수도　M 대기 부대 이동　G 영지 칸　F2 치트</p>
 <p>Enter 명령 확정　Esc 선택 취소　Ctrl+Z 마지막 출정 취소</p><p>Shift+Enter 다음 턴　? 조작 안내</p>
@@ -3901,22 +3902,41 @@ window.follow96=()=>{if(watch96){const s=fleets.includes(watch96),i=(s?fleets:ar
 
   cv.onclick=null;
   let previousTap=null;
+  // 터치/마우스 통합: 1손가락 드래그 이동, 2손가락 핀치 확대(손가락 중심 고정), 탭 선택
+  const touches=new Map();let pinch=null,drawQueued=false;
+  function queueDraw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;draw();})}
+  function centroid(){const p=[...touches.values()];return [(p[0].x+p[1].x)/2,(p[0].y+p[1].y)/2,Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)||1]}
+  function startPinch(){
+    const [cx,cy,d]=centroid(),box=map.getBoundingClientRect();
+    const [x,y]=mapPoint(cx,cy);
+    pinch={d,w:cv.getBoundingClientRect().width,x,y};
+    hasFit=false;map.dataset.fit='false';
+    if(pointer){pointer.moved=true;}
+    previousTap=null;
+  }
+  function startPan(e){
+    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,left:map.scrollLeft,top:map.scrollTop,moved:pointer?.moved||false};
+  }
   cv.addEventListener('pointerdown',event=>{
-    if (!event.isPrimary || event.button!==0) return;
-    pointer={id:event.pointerId,x:event.clientX,y:event.clientY,left:map.scrollLeft,top:map.scrollTop,moved:false};
-    cv.setPointerCapture(event.pointerId);
+    if (event.pointerType==='mouse' && event.button!==0) return;
+    touches.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    try{cv.setPointerCapture(event.pointerId);}catch{}
+    if (touches.size===2) startPinch();
+    else if (touches.size===1) {pointer=null;startPan(event);}
   });
 
   cv.addEventListener('pointermove',event=>{
-    if (!pointer) return previewTile(event);
-    if (event.pointerId!==pointer.id) return;
+    if (!touches.has(event.pointerId)) return previewTile(event);
+    touches.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    if (pinch && touches.size>=2) {
+      const [cx,cy,d]=centroid(),box=map.getBoundingClientRect();
+      scaleMap(pinch.w*d/pinch.d,pinch.x,pinch.y,cx-box.left,cy-box.top);
+      queueDraw();return;
+    }
+    if (!pointer || event.pointerId!==pointer.id) return;
     const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
     if (!pointer.moved) {
-      if (Math.hypot(dx,dy)<6) return;
-      if (hasFit && map.scrollWidth<=map.clientWidth && map.scrollHeight<=map.clientHeight) {
-        zoomFrom(1.6,pointer.x,pointer.y);
-        pointer.left=map.scrollLeft;pointer.top=map.scrollTop;
-      }
+      if (Math.hypot(dx,dy)<(event.pointerType==='touch'?10:6)) return;
       pointer.moved=true;
       map.dataset.dragging='true';
     }
@@ -3924,6 +3944,15 @@ window.follow96=()=>{if(watch96){const s=fleets.includes(watch96),i=(s?fleets:ar
   });
 
   function finishPointer(event,click) {
+    if (!touches.has(event.pointerId)) return;
+    touches.delete(event.pointerId);
+    if (pinch) {
+      if (touches.size<2) {pinch=null;queueDraw();}
+      // 핀치 후 남은 손가락은 점프 없이 이어서 이동
+      if (touches.size===1){const [id,p]=[...touches.entries()][0];pointer={id,x:p.x,y:p.y,left:map.scrollLeft,top:map.scrollTop,moved:true};}
+      else if(!touches.size){pointer=null;map.dataset.dragging='false';}
+      return;
+    }
     if (!pointer || pointer.id!==event.pointerId) return;
     const moved=pointer.moved;
     pointer=null;
@@ -3931,7 +3960,7 @@ window.follow96=()=>{if(watch96){const s=fleets.includes(watch96),i=(s?fleets:ar
     if (click && !moved) {
       const now=Date.now();
       const double=previousTap && now-previousTap.time<380 &&
-        Math.hypot(event.clientX-previousTap.x,event.clientY-previousTap.y)<6;
+        Math.hypot(event.clientX-previousTap.x,event.clientY-previousTap.y)<(event.pointerType==='touch'?24:6);
       previousTap=double||activeOrder?null:{time:now,x:event.clientX,y:event.clientY};
       chooseRegion(event.clientX,event.clientY,double?2:1);
     } else previousTap=null;
@@ -3939,6 +3968,8 @@ window.follow96=()=>{if(watch96){const s=fleets.includes(watch96),i=(s?fleets:ar
   cv.addEventListener('pointerup',event=>finishPointer(event,true));
   cv.addEventListener('pointercancel',event=>finishPointer(event,false));
   cv.addEventListener('lostpointercapture',event=>finishPointer(event,false));
+  // iOS Safari 페이지 전체 확대(제스처) 차단
+  for (const t of ['gesturestart','gesturechange','gestureend']) cv.addEventListener(t,e=>e.preventDefault(),{passive:false});
   map.addEventListener('wheel',event=>{
     if (!event.deltaY) return;
     event.preventDefault();
@@ -4970,4 +5001,206 @@ function tradePanel10(){
 }
 render();
 
-</script></body></html>
+</script><style id="v15css">
+/* V15 · 모바일 최적화 */
+#start15{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#24414d,#0b141b 70%);padding:20px}
+#start15[hidden]{display:none}
+#start15 .card{width:min(420px,100%);text-align:center;color:#eadfc6}
+#start15 h1{font:700 34px/1.2 Georgia,serif;color:#ffd995;margin:0 0 4px;letter-spacing:2px}
+#start15 p{margin:0 0 22px;color:#b9b19f;font-size:14px}
+#start15 button{display:block;width:100%;min-height:54px;margin:10px 0;font-size:17px;border-radius:8px}
+#start15 .primary{background:linear-gradient(#8a4152,#541d2d);border-color:#d8ad6a;color:#ffe6ad}
+#start15 small{display:block;margin-top:-4px;color:#9fa9a8;font-size:12px}
+#start15 .slots{text-align:left;font-size:13px;margin-top:14px}
+#start15 .slots button{min-height:46px;font-size:14px;text-align:left;padding:8px 12px}
+#idle15{position:relative}
+#idle15 b{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;border-radius:10px;background:#c9473b;color:#fff;font-size:11px;line-height:19px;padding:0 4px}
+#idle15[data-none=true]{opacity:.55}
+#alerts15{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:30;display:grid;gap:6px;width:min(420px,94vw);pointer-events:none}
+#alerts15 div{background:#172a31f2;border:1px solid #c9a364;border-left:6px solid #e5bd6c;color:#f6e7c4;padding:9px 12px;border-radius:6px;font-size:13px;box-shadow:0 4px 14px #0008;animation:in15 .25s ease-out}
+@keyframes in15{from{opacity:0;transform:translateY(-8px)}}
+.hud-resource{cursor:pointer}
+table.res15{width:100%;border-collapse:collapse;font-size:13px}
+table.res15 td,table.res15 th{padding:6px;border-bottom:1px solid #ffffff1c;text-align:right}
+table.res15 td:first-child,table.res15 th:first-child{text-align:left}
+.res15 .minus{color:#ff9c8f}.res15 .plus{color:#9fe3b8}
+.set15 label{display:block;margin:12px 0 4px;color:#ffda95}
+.set15 .seg{display:flex;gap:6px}.set15 .seg button{flex:1;min-height:44px}
+.set15 .seg button[aria-pressed=true]{background:linear-gradient(#853c4d,#531f2f);border-color:#dead67;color:#ffe7aa}
+body.low15 .cloud60,body.low15 #fx7{display:none!important}
+body.low15 *{box-shadow:none!important;text-shadow:none!important}
+body.fast15 *{transition-duration:.05s!important;animation-duration:.05s!important}
+@media(max-width:760px){
+ .game-command{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ .game-command::-webkit-scrollbar{display:none}
+ .game-command button{min-width:48px!important;min-height:46px!important;font-size:13px!important;flex:0 0 auto}
+ .game-command{background:#0f1c23!important;opacity:1}
+ .game-command .selection{min-width:0;flex:1 1 90px;overflow:hidden}
+ body{padding-bottom:calc(var(--foot15,64px) + 8px)!important}
+ #toast7{bottom:calc(var(--foot15,64px) + 10px)!important;left:50%!important;transform:translateX(-50%);width:max-content;max-width:92vw!important}
+ .game-command #atlasTurn{margin-left:auto;min-width:96px!important}
+ #mapTools button{min-width:44px;min-height:44px}
+ #tabs button,#commandGroups button{min-height:44px}
+}
+/* 가로 모드(폰): 지도 왼쪽, 명령 패널 오른쪽 */
+@media(orientation:landscape) and (max-height:520px){
+ body{padding-bottom:58px!important}
+ header.hud{position:static!important}
+ .game-layout{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(260px,38vw)!important;height:calc(100dvh - 58px)}
+ .map-stage{height:auto!important;min-height:0}
+ .command-panel{overflow:auto;max-height:calc(100dvh - 58px);border-top:0!important;border-left:1px solid #837453}
+ #commandScroll{overflow:visible}
+ .game-command{position:fixed;inset:auto 0 0;z-index:8;padding:5px 6px calc(5px + env(safe-area-inset-bottom))}
+ .game-command button{min-height:44px!important}
+ #atlas75{display:none}
+}
+</style>
+<div id="start15" hidden><div class="card">
+ <h1>영원의 제국</h1><p>V15 · 기사단의 시대</p>
+ <button class="primary" id="cont15">이어하기</button><small id="contInfo15"></small>
+ <button id="new15">새 게임</button>
+ <button id="vault15">저장 기록 선택</button>
+ <div class="slots" id="slots15" hidden></div>
+</div></div>
+<div id="alerts15" aria-live="polite"></div>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#101c24"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png">
+<script>
+(()=>{
+'use strict';
+/* ---------- 설정 ---------- */
+const SET_KEY='dominion_settings15';
+let cfg={speed:'normal',quality:'high'};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem(SET_KEY)||'{}'))}catch{}
+function applyCfg(){
+ document.body.classList.toggle('low15',cfg.quality==='low');
+ document.body.classList.toggle('fast15',cfg.speed==='fast');
+ if(cfg.quality==='low'&&typeof animated7!=='undefined'&&animated7)window.motion7?.();
+ try{localStorage.setItem(SET_KEY,JSON.stringify(cfg))}catch{}
+}
+window.settings15=()=>{
+ const seg=(k,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button aria-pressed="${cfg[k]===v}" onclick="setCfg15('${k}','${v}')">${l}</button>`).join('')}</div>`;
+ desk75('게임 설정',`<div class="set15"><label>게임 속도</label>${seg('speed',[['normal','보통'],['fast','빠름 (연출 생략)']])}<label>그래픽 품질</label>${seg('quality',[['high','높음'],['low','낮음 (배터리 절약)']])}<p style="font-size:12px;color:#aab">낮음: 구름·효과·그림자·지도 동작을 끕니다.</p></div>`);
+};
+window.setCfg15=(k,v)=>{cfg[k]=v;applyCfg();settings15()};
+const origNote=window.note7;
+if(origNote){note7=function(s){origNote(s);if(cfg.speed==='fast'){clearTimeout(toastClock7);toastClock7=setTimeout(()=>$('toast7').hidden=true,1200)}}}
+
+/* ---------- 자동 저장: IndexedDB, 매 턴, 최근 3개 ---------- */
+const DB='dominion15',ST='autos';
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(ST);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function idbAll(){try{const d=await idb();return await new Promise(ok=>{const out=[];const c=d.transaction(ST).objectStore(ST).openCursor();c.onsuccess=()=>{const x=c.result;if(!x)return ok(out);out.push(x.value);x.continue()};c.onerror=()=>ok(out)})}catch{return[]}}
+async function idbPut(slot,v){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction(ST,'readwrite');t.objectStore(ST).put(v,slot);t.oncomplete=ok;t.onerror=()=>no(t.error)})}
+async function autosave(){
+ if(player<0)return;
+ try{
+  const all=await idbAll();
+  const slot=all.length<3?'a'+all.length:(all.sort((a,b)=>a.time-b.time)[0].slot);
+  await idbPut(slot,{slot,time:Date.now(),turn,name:nations[player]?.name||'',data:snapshot75()});
+ }catch(e){console.warn('autosave',e)}
+}
+window.autosaves15=async()=>(await idbAll()).sort((a,b)=>b.time-a.time);
+// 기존 5턴 자동저장(localStorage)은 용량 부담 → IndexedDB로 대체
+const origSave=save;
+save=function(k='main'){if(k==='auto'){autosave();return true}return origSave(k)};
+window.save=save;
+
+/* ---------- 완료 알림 + 자원 추이 기록 ---------- */
+const ALERT_RE=/(완공|완성|준공|완료|모집|창설|연구|해금|건조|도착|점령|승격)/;
+function pushAlert(text){
+ const box=$('alerts15'),el=document.createElement('div');el.textContent=text;box.prepend(el);
+ while(box.children.length>4)box.lastChild.remove();
+ setTimeout(()=>el.remove(),cfg.speed==='fast'?2500:4500);
+}
+const origNext=next;
+next=function(){
+ const before=turn,logN=logs.length;
+ origNext.apply(this,arguments);
+ if(turn<=before)return;
+ const fresh=logs.slice(0,Math.max(0,logs.length-logN)).filter(s=>ALERT_RE.test(s)).slice(0,6);
+ fresh.reverse().forEach((s,i)=>setTimeout(()=>pushAlert(s.replace(/^T\d+ · /,'')),i*350));
+ extra.hist15=(extra.hist15||[]).concat([{turn,v:totals75()}]).slice(-8);
+ autosave();idleBadge();
+};
+window.next=next;
+
+/* ---------- 자원 상세 ---------- */
+const RES=['금','식량','목재','철','석재','인구'];
+function sources(j){
+ const own=regions.filter(r=>r.owner===player);if(!own.length)return'';
+ let rows=[];
+ if(j===0)rows=own.map(r=>[r,Math.floor(r.pop*tax/100)+r.level*15]);
+ else if(j===1)rows=own.map(r=>[r,Math.floor(r.pop*(r.res==='곡물'?.12:.055))-Math.floor(r.pop*.04)]);
+ else if(j===5)rows=own.map(r=>[r,r.pop]);
+ else{const key={2:'목재',3:'철',4:'석재'}[j];rows=own.filter(r=>r.res===key).map(r=>[r,null])}
+ rows.sort((a,b)=>(b[1]??0)-(a[1]??0));
+ const title=j===5?'인구 많은 영지':j<2?'주요 수입 영지 (기본 산출 추정)':'산출 자원 영지';
+ return `<h4 style="margin:14px 0 4px;color:#ffda95">${title}</h4><table class="res15">${rows.slice(0,6).map(([r,v])=>`<tr><td>${esc(r.city||territoryName?.(r)||'영지 '+(r.id+1))}</td><td>${v==null?esc(r.res):v.toLocaleString('ko-KR')}</td></tr>`).join('')||'<tr><td>없음</td><td></td></tr>'}</table>`;
+}
+window.resource15=j=>{
+ const now=totals75()[j],h=(extra.hist15||[]).slice().reverse();
+ const d=extra.delta75?.[j];
+ const sign=n=>n==null?'':`<span class="${n<0?'minus':'plus'}">${n>0?'+':''}${n.toLocaleString('ko-KR')}</span>`;
+ let rows=h.map((x,i)=>{const prev=h[i+1];return `<tr><td>${x.turn}턴</td><td>${x.v[j].toLocaleString('ko-KR')}</td><td>${prev?sign(x.v[j]-prev.v[j]):''}</td></tr>`}).join('');
+ desk75(RES[j]+' 상세',`<table class="res15"><tr><th>현재</th><th>${now.toLocaleString('ko-KR')}</th><th>${sign(d)}</th></tr></table>
+ <p style="font-size:12px;color:#aab">직전 턴 순증감 = 수입 − 지출(유지비·건설·모집 포함)</p>
+ ${rows?`<h4 style="margin:14px 0 4px;color:#ffda95">최근 턴 추이</h4><table class="res15"><tr><th>턴</th><th>보유</th><th>증감</th></tr>${rows}</table>`:'<p>다음 턴부터 추이가 기록됩니다.</p>'}
+ ${player>=0?sources(j):''}${j===0&&player>=0?`<p style="font-size:12px;color:#aab">세율 ${tax}%</p>`:''}`);
+};
+$('stats').addEventListener('click',e=>{const s=e.target.closest('.hud-resource');if(!s)return;const j=[...$('stats').querySelectorAll('.hud-resource')].indexOf(s);if(j>=0)resource15(j)});
+
+/* ---------- 미행동 부대 ---------- */
+let idleIdx=0;
+function idleUnits(){if(player<0)return[];return [...armies.map((a,i)=>({a,i,sea:false})),...fleets.map((a,i)=>({a,i,sea:true}))].filter(x=>x.a.n>0&&x.a.dest==null&&!x.a.done15)}
+function idleBadge(){const b=$('idle15');if(!b)return;const n=idleUnits().length;b.querySelector('b').textContent=n;b.dataset.none=String(!n);b.hidden=player<0}
+window.idle15=()=>{
+ const list=idleUnits();if(!list.length)return note7('대기 중인 부대가 없습니다');
+ const x=list[idleIdx++%list.length];
+ tab=x.sea?'해군':'육군';jumpToRegion(x.a.loc);$('focusAtlas').click();
+ note7(`${x.a.name||(x.sea?'함대':'군단')} · ${territoryName?.(regions[x.a.loc])||''} · 대기 ${list.length}`);
+};
+const foot=document.querySelector('.game-command');
+if(foot&&!$('idle15')){const b=document.createElement('button');b.id='idle15';b.type='button';b.title='미행동 부대 순차 선택';b.innerHTML='대기<b>0</b>';b.onclick=idle15;foot.insertBefore(b,$('atlasTurn'))}
+const origRender=render;render=function(){origRender.apply(this,arguments);idleBadge()};window.render=render;
+
+/* ---------- 하단 메뉴 높이 반영 ---------- */
+function footH(){const f=document.querySelector('.game-command');if(f)document.documentElement.style.setProperty('--foot15',Math.ceil(f.getBoundingClientRect().height)+'px')}
+new ResizeObserver(footH).observe(document.querySelector('.game-command'));footH();
+/* ---------- 회전·크기 변경 시 지도 유지 ---------- */
+let rz;
+function refit(){const m=$('map');if(!m)return;if(m.dataset.fit!=='false')zoom();else zoom(1);window.paint7?.()}
+addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(refit,180)});
+screen.orientation?.addEventListener?.('change',()=>setTimeout(refit,250));
+
+/* ---------- 메뉴 추가 ---------- */
+const drawer=document.querySelector('#systemMenu .system-drawer');
+if(drawer){const b=document.createElement('button');b.type='button';b.textContent='게임 설정';b.onclick=settings15;drawer.prepend(b);
+ for(const x of drawer.querySelectorAll('button'))if(x.textContent.trim()==='새 게임')x.setAttribute('onclick',"if(confirm('새 세계를 시작할까요? 저장 전 진행 내용이 사라집니다.')){sessionStorage.setItem('skipStart15','1');location.reload()}");}
+const origVault=vault75;
+vault75=function(){origVault();autosaves15().then(list=>{const body=$('desk75body');if(!body||!list.length)return;
+ body.insertAdjacentHTML('afterbegin',`<h4 style="color:#ffda95;margin:4px 0">턴 자동 저장 (최근 3개)</h4>`+list.map(x=>`<article class="box75"><b>${esc(x.name)} · ${x.turn}턴</b><p>${new Date(x.time).toLocaleString('ko-KR')}</p><button onclick="loadAuto15('${x.slot}')">불러오기</button></article>`).join(''))})};
+window.vault75=vault75;
+window.loadAuto15=async slot=>{const x=(await idbAll()).find(v=>v.slot===slot);if(x&&confirm(x.turn+'턴 기록을 불러올까요?')){load(x.data);idleBadge()}};
+
+/* ---------- 시작 화면 ---------- */
+async function startScreen(){
+ if(sessionStorage.getItem('skipStart15')){sessionStorage.removeItem('skipStart15');return}
+ const autos=await autosaves15();
+ let main=null;try{const d=localStorage.getItem('dominion_final');if(d){const j=JSON.parse(d);main={time:0,turn:j.turn,name:j.nations[j.player]?.name||'건국 전',data:d,label:'수동 저장'}}}catch{}
+ const all=[...autos.map(a=>({...a,label:'자동 저장'})),...(main?[main]:[])];
+ const best=autos[0]||main;
+ const s=$('start15');s.hidden=false;
+ $('cont15').disabled=!best;
+ $('contInfo15').textContent=best?`${best.name} · ${best.turn}턴 · ${best.time?new Date(best.time).toLocaleString('ko-KR'):'수동 저장'}`:'저장 기록 없음';
+ $('cont15').onclick=()=>{if(load(best.data)){s.hidden=true;refit();idleBadge()}};
+ $('new15').onclick=()=>{s.hidden=true;refit()};
+ $('vault15').disabled=!all.length;
+ $('vault15').onclick=()=>{const box=$('slots15');box.hidden=!box.hidden;box.innerHTML=all.map((x,i)=>`<button data-i="${i}">${x.label} · ${esc(x.name)} · ${x.turn}턴</button>`).join('');box.onclick=e=>{const b=e.target.closest('button');if(b&&load(all[+b.dataset.i].data)){s.hidden=true;refit();idleBadge()}}};
+}
+
+/* ---------- 오프라인(PWA) ---------- */
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+applyCfg();idleBadge();startScreen();
+})();
+</script>
+</body></html>
