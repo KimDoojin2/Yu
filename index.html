@@ -1,4 +1,4 @@
-<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>영원의 제국 V15.0 · 기사단의 시대</title><style>.yard95{background:linear-gradient(125deg,#203c4b,#122237);padding:12px;border:1px solid #668693;margin:8px 0;line-height:1.6;font-size:13px}.yard95 strong{display:block;color:#ffda95}.yard95 select{width:100%;margin:8px 0}.yard95 b{color:#99e3cf}
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>영원의 제국 V16.0 · 전쟁의 시대</title><style>.yard95{background:linear-gradient(125deg,#203c4b,#122237);padding:12px;border:1px solid #668693;margin:8px 0;line-height:1.6;font-size:13px}.yard95 strong{display:block;color:#ffda95}.yard95 select{width:100%;margin:8px 0}.yard95 b{color:#99e3cf}
 
 .groupTools{display:grid;grid-template-columns:2fr 3fr;gap:5px;margin-bottom:6px}
 #panel .groupTools button:first-child,#panel .groupTools button[aria-pressed=true]{background:linear-gradient(#853c4d,#531f2f);color:#ffe2a1;border-color:#c59b61}
@@ -4266,10 +4266,10 @@ window.follow96=()=>{if(watch96){const s=fleets.includes(watch96),i=(s?fleets:ar
   const map=$('map'), nav=$('tabs'), drawer=$('mapOptions');
   const groups=[
     ['영지',['영지','건국','대륙','탐험']],
-    ['군사',['육군','해군','기사단','세계전쟁']],
-    ['외교',['외교','무역']],
-    ['내정',['국정','연구','왕실','귀족','시장']],
-    ['기록',['사건','연대기','종족']]
+    ['군사',['육군','해군','전쟁술','기사단','영웅','세계전쟁']],
+    ['외교',['외교','국제','무역']],
+    ['내정',['국정','경제','연구','왕실','귀족','시장']],
+    ['기록',['사건','연대기','역사','종족']]
   ];
   function emblem60(name){
     const paths={
@@ -5056,7 +5056,7 @@ body.fast15 *{transition-duration:.05s!important;animation-duration:.05s!importa
 }
 </style>
 <div id="start15" hidden><div class="card">
- <h1>영원의 제국</h1><p>V15 · 기사단의 시대</p>
+ <h1>영원의 제국</h1><p id="ver15">V16 · 전쟁의 시대</p>
  <button class="primary" id="cont15">이어하기</button><small id="contInfo15"></small>
  <button id="new15">새 게임</button>
  <button id="vault15">저장 기록 선택</button>
@@ -5203,4 +5203,5 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
 applyCfg();idleBadge();startScreen();
 })();
 </script>
+<script src="js/v16.js"></script>
 </body></html>
